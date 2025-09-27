@@ -1,5 +1,5 @@
 # Multi-stage build para optimizar el tamaño final
-FROM rust:latest as builder
+FROM rust:bookworm AS builder
 
 # Instalar dependencias del sistema
 RUN apt-get update && apt-get install -y \

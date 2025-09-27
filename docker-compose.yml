@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # Aplicación MVT-RS
   mvt-server:
@@ -20,7 +18,7 @@ services:
       PORT: 5880
 
       # Configuración de seguridad
-      JWTSECRET: "supersecretjwt-changeme-in-production-this-must-be-at-least-64-chars-long-12345678"
+      JWTSECRET: "dev-mvt-keycloak-shared-secret-please-change"
       SESSIONSECRET: "supersecretsession-changeme-in-production-this-must-be-at-least-64-chars-long"
 
       # Directorios (internos en el contenedor)
@@ -45,7 +43,9 @@ services:
 
   # Base de datos PostgreSQL con PostGIS
   postgres:
-    image: postgis/postgis:15-3.4
+    build:
+      context: .
+      dockerfile: postgres.Dockerfile
     environment:
       POSTGRES_DB: mvtdb
       POSTGRES_USER: mvtuser
@@ -55,6 +55,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./init-db:/docker-entrypoint-initdb.d
+      - ./Limiti01012025:/data:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U mvtuser -d mvtdb"]
       interval: 5s
@@ -75,6 +76,19 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+    restart: unless-stopped
+
+  # Keycloak para autenticación (opcional)
+  keycloak:
+    image: quay.io/keycloak/keycloak:latest
+    command: start-dev --import-realm
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
     restart: unless-stopped
 
   # Adminer para administración de base de datos (opcional)

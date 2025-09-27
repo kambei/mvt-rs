@@ -25,7 +25,21 @@ pub async fn init_sqlite(db_path: &str) -> AppResult<SqlitePool> {
 
     let pool = SqlitePool::connect(&db_url).await?;
 
-    MIGRATOR.run(&pool).await?;
+    if let Err(e) = MIGRATOR.run(&pool).await {
+        match e {
+            sqlx::migrate::MigrateError::VersionMismatch(version) => {
+                println!("[migrations] Detected VersionMismatch for migration {version}. Attempting self-repair by removing recorded checksum and re-running migrations...");
+                // Try to remove the offending migration record so it can be re-applied with the current checksum
+                let _ = sqlx::query("DELETE FROM _sqlx_migrations WHERE version = ?")
+                    .bind(version as i64)
+                    .execute(&pool)
+                    .await;
+                // Retry migrations
+                MIGRATOR.run(&pool).await?;
+            }
+            other => return Err(other.into()),
+        }
+    }
 
     let admin_exists: Option<(String,)> =
         sqlx::query_as("SELECT id FROM users WHERE username = 'admin'")

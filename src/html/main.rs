@@ -300,11 +300,23 @@ pub async fn page_map_layer(
             })?
             .clone();
 
-        let geometry = match lyr.geometry.as_str() {
-            "points" => "circle".to_string(),
-            "lines" => "line".to_string(),
-            "polygons" => "fill".to_string(),
-            _ => lyr.geometry.clone(),
+        // Normalize geometry names from config/DB to MapLibre layer types
+        let geometry = {
+            let g = lyr.geometry.to_lowercase();
+            match g.as_str() {
+                // commonly used aliases
+                "point" | "points" | "multipoint" => "circle".to_string(),
+                "line" | "lines" | "linestring" | "multilinestring" => "line".to_string(),
+                "polygon" | "polygons" | "multipolygon" => "fill".to_string(),
+                // fallback: if unknown, assume fill for safety with polygons
+                other => {
+                    // try to infer: contains "polygon" -> fill, contains "line" -> line, contains "point" -> circle
+                    if other.contains("polygon") { "fill".to_string() }
+                    else if other.contains("line") { "line".to_string() }
+                    else if other.contains("point") { "circle".to_string() }
+                    else { "fill".to_string() }
+                }
+            }
         };
 
         (lyr, geometry)

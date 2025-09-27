@@ -40,8 +40,15 @@ mvt-rs/
 - **Funcionalidad**: Caché para tiles
 
 ### 4. adminer (opcional)
-- **Puerto**: 8080
+- **Puerto**: 8081
 - **Funcionalidad**: Administrador web de base de datos
+
+### 5. keycloak (opcional)
+- **Puerto**: 8080
+- **Funcionalidad**: Proveedor de identidad (OIDC) para autenticación JWT (realm preconfigurado: mvt-dev, usuario: test / contraseña: test)
+- **Cliente preconfigurado**: mvt-server (confidential, HS256). El secreto del cliente coincide con JWTSECRET del servicio mvt-server para que funcione automáticamente al iniciar.
+  - client_id: mvt-server
+  - client_secret (DEV): dev-mvt-keycloak-shared-secret-please-change
 
 ## Comandos básicos
 
@@ -123,7 +130,7 @@ env_file:
 Una vez iniciados los servicios:
 
 - **MVT-RS**: http://localhost:5880
-- **Adminer**: http://localhost:8080
+- **Keycloak**: http://localhost:8080
 - **PostgreSQL**: localhost:5432
 - **Redis**: localhost:6379
 
@@ -131,12 +138,10 @@ Una vez iniciados los servicios:
 
 ### Conectar a PostgreSQL y configurar datos
 
-1. Accede a Adminer: http://localhost:8080
-   - **Sistema**: PostgreSQL
-   - **Servidor**: postgres
-   - **Usuario**: mvtuser
-   - **Contraseña**: mvtpass
-   - **Base de datos**: mvtdb
+1. Conéctate a PostgreSQL con psql:
+```bash
+docker-compose exec postgres psql -U mvtuser -d mvtdb
+```
 
 2. Crear tabla de ejemplo:
 ```sql
@@ -254,3 +259,33 @@ Si tienes problemas:
 2. Verifica el estado: `docker-compose ps`
 3. Consulta la documentación original del proyecto
 4. Abre un issue en el repositorio del proyecto
+
+
+## Autenticación con Keycloak (inicio automático)
+
+El servicio Keycloak se auto-configura con el realm "mvt-dev" y un cliente confidencial "mvt-server" que firma los access tokens con HS256. El secreto del cliente coincide con `JWTSECRET` del servicio `mvt-server`, por lo que puedes autenticarte sin configuraciones adicionales.
+
+- Realm: mvt-dev
+- Usuario de prueba: test / test
+- client_id: mvt-server
+- client_secret (DEV): dev-mvt-keycloak-shared-secret-please-change
+
+Obtén un token y úsalo para llamar a la API:
+
+```bash
+# Obtener token (grant type: password)
+TOKEN=$(curl -s -X POST \
+  http://localhost:8080/realms/mvt-dev/protocol/openid-connect/token \
+  -d grant_type=password \
+  -d client_id=mvt-server \
+  -d client_secret=dev-mvt-keycloak-shared-secret-please-change \
+  -d username=test \
+  -d password=test | jq -r .access_token)
+
+echo "$TOKEN" | head -c 20; echo
+
+# Usar token contra el servidor MVT
+curl -H "Authorization: Bearer $TOKEN" http://localhost:5880/api/health
+```
+
+Producción: cambia el secreto en `docker-compose.yml` (JWTSECRET) y el del cliente en la configuración/realm de Keycloak (o crea/actualiza un cliente propio) y reinicia los servicios.

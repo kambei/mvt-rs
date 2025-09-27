@@ -28,6 +28,46 @@ Requires a PostgreSQL server with PostGIS version 3.0.0 or higher, either local 
 - Alpha-stage API for querying and managing the layer catalog.
 
 
+## TL;DR — Run with Docker Compose (PostGIS + Redis + optional Keycloak)
+
+- Prerequisites: Docker and Docker Compose installed.
+- First time setup (create local folders mounted by the containers):
+  - mkdir -p config cache map_assets
+- Start everything (MVT server + PostGIS + Redis):
+  - docker compose up -d
+- Open the app: http://localhost:5880
+- Optional DB admin (Adminer): http://localhost:8081
+- Optional auth (Keycloak): http://localhost:8080 (realm: mvt-dev, user: test / password: test)
+- Logs: docker compose logs -f mvt-server
+
+Redis is already wired via REDISCONN in docker-compose.yml; no extra steps needed.
+
+Keycloak auto-config at startup
+- The included Keycloak service auto-imports realm "mvt-dev" with a confidential client "mvt-server" configured to sign access tokens with HS256.
+- The client secret is aligned with the MVT server JWTSECRET so tokens are accepted out-of-the-box.
+  - client_id: mvt-server
+  - client_secret: dev-mvt-keycloak-shared-secret-please-change (change in production)
+
+Get a token and call MVT
+- Get token:
+  curl -s -X POST "http://localhost:8080/realms/mvt-dev/protocol/openid-connect/token" \
+    -d "grant_type=password" \
+    -d "client_id=mvt-server" \
+    -d "client_secret=dev-mvt-keycloak-shared-secret-please-change" \
+    -d "username=test" -d "password=test" | jq -r .access_token
+
+- Use token:
+  curl -H "Authorization: Bearer $TOKEN" http://localhost:5880/api/health
+
+Using a custom Keycloak (optional)
+- If you run your own Keycloak, configure a client with HS256 access token signature and set the MVT server JWTSECRET to that client's secret.
+- Steps:
+  1) Run your Keycloak.
+  2) Create a realm and a confidential client with HS256 access token signature and note the Client Secret.
+  3) Set docker-compose.yml environment JWTSECRET: "<keycloak_client_secret>" and restart mvt-server.
+
+For more detailed Docker usage (volumes, troubleshooting, production notes), see DOCKER_README.md.
+
 ## Tutorial
 
 [Show tutorial](TUTORIAL.md)
