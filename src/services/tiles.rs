@@ -242,11 +242,15 @@ pub async fn get_single_layer_tile(
         catalog.find_layer_by_category_and_name(category, name, StateLayer::Published)
     else {
         tracing::warn!("the layer {}:{} is not found", category, name);
+        res.status_code(StatusCode::NOT_FOUND);
+        res.headers_mut().insert("X-Error", HeaderValue::from_static("Layer not found or not published"));
         res.body(salvo::http::ResBody::Once(Bytes::new()));
         return Ok(());
     };
 
     if !validate_user_groups(req, layer, depot).await? {
+        res.status_code(StatusCode::FORBIDDEN);
+        res.headers_mut().insert("X-Error", HeaderValue::from_static("Forbidden: user not in required groups"));
         res.body(salvo::http::ResBody::Once(Bytes::new()));
         return Ok(());
     }
@@ -254,6 +258,8 @@ pub async fn get_single_layer_tile(
     let zmin = layer.zmin.unwrap_or(0);
     let zmax = layer.zmax.unwrap_or(22);
     if z < zmin || z > zmax {
+        res.status_code(StatusCode::NO_CONTENT);
+        res.headers_mut().insert("X-Info", HeaderValue::from_static("Tile outside layer zoom range"));
         res.body(salvo::http::ResBody::Once(Bytes::new()));
         return Ok(());
     }
@@ -276,6 +282,13 @@ pub async fn get_single_layer_tile(
             res.headers_mut()
                 .insert("X-Cache", HeaderValue::from_static("HIT Cached"));
         }
+    }
+
+    if tile.is_empty() {
+        res.status_code(StatusCode::NO_CONTENT);
+        res.headers_mut().insert("X-Info", HeaderValue::from_static("Empty tile (no features in this tile)"));
+        res.body(salvo::http::ResBody::Once(Bytes::new()));
+        return Ok(());
     }
 
     res.body(salvo::http::ResBody::Once(tile));
@@ -373,6 +386,12 @@ pub async fn get_composite_layers_tile(
     res.headers_mut().extend(headers);
 
     let final_output = Bytes::from(output_data.concat());
+    if final_output.is_empty() {
+        res.status_code(StatusCode::NO_CONTENT);
+        res.headers_mut().insert("X-Info", HeaderValue::from_static("Empty tile (no features across requested layers)"));
+        res.body(salvo::http::ResBody::Once(Bytes::new()));
+        return Ok(());
+    }
     res.body(salvo::http::ResBody::Once(final_output));
 
     Ok(())
@@ -456,6 +475,12 @@ pub async fn get_category_layers_tile(
     res.headers_mut().extend(headers);
 
     let final_output = Bytes::from(output_data.concat());
+    if final_output.is_empty() {
+        res.status_code(StatusCode::NO_CONTENT);
+        res.headers_mut().insert("X-Info", HeaderValue::from_static("Empty tile (no features across requested category)"));
+        res.body(salvo::http::ResBody::Once(Bytes::new()));
+        return Ok(());
+    }
     res.body(salvo::http::ResBody::Once(final_output));
 
     Ok(())
